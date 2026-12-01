@@ -30,7 +30,7 @@ cd ~/Developer/MultiEnvelope && cmake -B build -DCMAKE_BUILD_TYPE=Release && cma
 
 Un plug-in ne connaît pas la sélection de l'hôte. Multi Envelope cale donc l'enveloppe sur une **durée** : le temps 0 correspond au début du rendu, et la fin de l'enveloppe arrive après cette durée.
 
-1. **Capture** : à l'ouverture, la capture est **déjà armée** (bouton *Armé (auto)*) ; il suffit de lancer la préécoute de la sélection. Le premier tracé d'enveloppe annule cet armement automatique, et une session qui contient déjà une capture ne réarme pas. Pour recapturer, cliquez sur **● Capturer la sélection**. Le bouton passe à *Armé*. Lancez ensuite la préécoute (Audition, AudioSuite *Preview*) ou la lecture de la sélection : le plug-in enregistre un aperçu de la forme d'onde de chaque canal et mesure la durée exacte. La capture s'arrête toute seule au départ suivant, à l'arrêt du transport, quand la préécoute repart au début (boucle), ou quand vous cliquez sur **■ Arrêter**. Pendant la capture, le signal passe **sans enveloppe**.
+1. **Capture** : à l'ouverture, la capture est **déjà armée** (bouton *Armé (auto)*) ; il suffit de lancer la préécoute de la sélection. Le premier tracé d'enveloppe annule cet armement automatique ; un état restauré (session, ou instance de rendu créée par l'hôte) qui contient une capture ou des enveloppes dessinées ne réarme pas. Pour recapturer, cliquez sur **● Capturer la sélection**. Le bouton passe à *Armé*. Lancez ensuite la préécoute (Audition, AudioSuite *Preview*) ou la lecture de la sélection : le plug-in enregistre un aperçu de la forme d'onde de chaque canal et mesure la durée exacte. La capture s'arrête toute seule au départ suivant, à l'arrêt du transport, quand la préécoute repart au début (boucle), ou quand vous cliquez sur **■ Arrêter**. L'enveloppe s'applique aussi pendant la capture : un rendu lancé alors que la capture est armée est donc correct.
 2. **Dessin** : dessinez les enveloppes sur la forme d'onde.
 3. **Rendu** : lancez le rendu AudioSuite (*Render*). L'enveloppe démarre au début du rendu.
 
@@ -48,7 +48,7 @@ Ouvrez Multi Envelope sur la sélection d'un fichier multicanal, lancez la pré�
 
 ### Journal de diagnostic
 
-**Fichier ▾ › Journal de diagnostic** écrit dans `~/Documents/Multi Envelope Presets/Multi Envelope diagnostic.txt` ce que l'hôte transmet à chaque bloc : temps réel ou non, transport, position, boucle, tempo, et les départs détectés (`START reason=…`). C'est utile pour vérifier comment un hôte (Audition, Patchwork…) fait sa préécoute et son rendu. **Montrer le journal dans le Finder** ouvre le fichier.
+**Fichier ▾ › Journal de diagnostic** écrit dans `~/Documents/Multi Envelope Presets/Multi Envelope diagnostic.txt` ce que l'hôte transmet à chaque bloc : temps réel ou non, transport, position, boucle, tempo, les départs détectés (`START reason=…`) avec les réglages utilisés (plage, volumes, durée, enveloppes), la crête de sortie de chaque bloc, et le numéro de l'instance (`#1`, `#2`…) : on voit ainsi si l'hôte rend le son avec une autre instance que celle affichée. Une fois activé, le journal reste actif pour toutes les nouvelles instances jusqu'à ce qu'on le désactive. C'est utile pour vérifier comment un hôte (Audition, Patchwork…) fait sa préécoute et son rendu. **Montrer le journal dans le Finder** ouvre le fichier.
 
 ## Édition des enveloppes
 

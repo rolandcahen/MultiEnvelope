@@ -114,6 +114,58 @@ int main()
         if (! existed) f.deleteFile();
     }
 
+    // --- Plage -36/+36 et transfert d'état vers une instance de rendu -------
+    {
+        auto run = [] (MultiEnvelopeProcessor& x, std::vector<float>& out)
+        {
+            x.prepareToPlay (48000.0, 512);
+            x.reset();
+            juce::AudioBuffer<float> b (2, 512); juce::MidiBuffer m;
+            out.clear();
+            for (int k = 0; k < 94; ++k)
+            {
+                for (int c = 0; c < 2; ++c) for (int s2 = 0; s2 < 512; ++s2) b.setSample (c, s2, 0.25f);
+                x.processBlock (b, m);
+                out.push_back (b.getMagnitude (0, 0, 512));
+            }
+        };
+        MultiEnvelopeProcessor a;
+        a.cancelAutoArm();
+        a.setDurationSeconds (1.0);
+        EnvSet e;
+        e.global().insert (0.5f, -12.0f);
+        e.global().pts[1 + 1].db = 6.0f;
+        a.setEnvelopes (e, false);
+        setParam (a, ParamID::rangeMax, 36.0f);
+        std::vector<float> oa, ob, oc;
+        run (a, oa);
+        setParam (a, ParamID::rangeMax, 24.0f);
+        run (a, oc);
+        setParam (a, ParamID::rangeMax, 36.0f);
+        juce::MemoryBlock st; a.getStateInformation (st);
+        MultiEnvelopeProcessor b; b.setStateInformation (st.getData(), (int) st.getSize());
+        run (b, ob);
+        float da = 0, db2 = 0, pa = 0, pb = 0;
+        for (size_t i = 0; i < oa.size(); ++i) { da = juce::jmax (da, std::abs (oa[i] - oc[i])); db2 = juce::jmax (db2, std::abs (oa[i] - ob[i])); pa = juce::jmax (pa, oa[i]); pb = juce::jmax (pb, ob[i]); }
+        std::printf ("   plage 36 vs 24 : ecart max %.6f ; instance copiee : ecart max %.6f ; crete A %.4f B %.4f ; B arme=%d\n", da, db2, pa, pb, (int) b.getCaptureState());
+        check (da < 1e-6f, "changer la plage ne change pas le gain");
+        check (db2 < 1e-6f, "instance de rendu (etat copie) = meme resultat");
+    }
+
+    // --- Etat avec enveloppes dessinees, sans capture : pas de rearmement ---
+    {
+        MultiEnvelopeProcessor a; a.cancelAutoArm();
+        EnvSet e; e.global().reset (-6.0f); a.setEnvelopes (e, false);
+        juce::MemoryBlock st; a.getStateInformation (st);
+        MultiEnvelopeProcessor b; b.setStateInformation (st.getData(), (int) st.getSize());
+        check (b.getCaptureState() == CaptureState::idle, "etat copie avec enveloppes : instance de rendu non armee");
+        MultiEnvelopeProcessor c; c.armCapture(); c.setEnvelopes (e, false);
+        c.prepareToPlay (48000.0, 256);
+        juce::AudioBuffer<float> buf2 (2, 256); juce::MidiBuffer m;
+        for (int k = 0; k < 2; ++k) { for (int s2 = 0; s2 < 256; ++s2) { buf2.setSample (0, s2, 0.5f); buf2.setSample (1, s2, 0.5f); } c.processBlock (buf2, m); }
+        check (c.getCaptureState() == CaptureState::recording && near (buf2.getSample (0, 10), 0.5f * db (-6.0f), 1e-4f), "pendant une capture, l'enveloppe est quand meme appliquee");
+    }
+
     // --- Traitement 8 canaux ------------------------------------------------
     MultiEnvelopeProcessor p;
     p.cancelAutoArm();
@@ -208,9 +260,6 @@ int main()
         p.processBlock (b2, midi);
         if (done == 0)
             check (p.getCaptureState() == CaptureState::recording, "capture demarree au debut du rendu");
-        if (done == bs * 10)
-            check (near (b2.getSample (7, 0), 0.5f * (float) std::sin (2.0 * juce::MathConstants<double>::pi * 220.0 * (bs * 10) / sr), 1e-4f),
-                   "pendant la capture, le signal passe sans enveloppe");
         done += n;
     }
     p.reset();

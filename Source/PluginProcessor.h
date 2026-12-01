@@ -125,15 +125,20 @@ public:
     void flushDiagnostics();     // thread message
 
 private:
-    enum DiagKind { dBlock = 0, dPrepare, dReset, dStart, dCaptureEnd };
+    enum DiagKind { dBlock = 0, dPrepare, dReset, dStart, dCaptureEnd, dCreate, dState };
     struct DiagEvent
     {
         double wallMs = 0, hostSec = 0, bpm = 0, loopStart = 0, loopEnd = 0, t = 0;
         juce::int64 position = 0;
         int kind = 0, n = 0, capture = 0;
         bool nonRealtime = false, hostKnown = false, playing = false, hasTime = false, looping = false, hasLoop = false;
+        float outPeak = 0;
         char reason[12] {};
+        char info[220] {};
     };
+    void summarize (char* dst, size_t len, const me::EnvSet&) const noexcept;
+    juce::File getDiagnosticMarker() const { return getDiagnosticFile().getSiblingFile ("diagnostic-on"); }
+    int instanceId = 0;
     void diag (DiagEvent e) noexcept;
     void diag (int kind, const char* reason) noexcept;
 
