@@ -207,7 +207,14 @@ void MultiEnvelopeProcessor::finishCapture()
     captureState = (int) CaptureState::idle;
     autoArmed = false;
     ++uiStamp;
-    diag (dCaptureEnd, "capture");
+    if (diagOn.load())
+    {
+        DiagEvent e;
+        e.wallMs = juce::Time::getMillisecondCounterHiRes(); e.kind = dCaptureEnd; e.position = position; e.capture = captureState.load();
+        std::strncpy (e.reason, "capture", sizeof (e.reason) - 1);
+        std::snprintf (e.info, sizeof (e.info), "echantillons captures=%lld duree=%.4fs", (long long) total, durationSec.load());
+        diag (e);
+    }
 }
 
 void MultiEnvelopeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
@@ -271,6 +278,12 @@ void MultiEnvelopeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
         hostTimeMoving = false;
     }
     lastBlockN = n;
+
+    // Passage en rendu hors temps réel (ou retour au temps réel) : nouveau départ
+    const bool nonRT = isNonRealtime();
+    if (nonRT != lastNonRealtime && reason == nullptr)
+        reason = nonRT ? "offline" : "realtime";
+    lastNonRealtime = nonRT;
 
     const bool start = reason != nullptr;
     if (start)

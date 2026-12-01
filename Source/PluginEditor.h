@@ -118,7 +118,7 @@ private:
     using ButtonAttachment = juce::AudioProcessorValueTreeState::ButtonAttachment;
     using ComboAttachment  = juce::AudioProcessorValueTreeState::ComboBoxAttachment;
 
-    juce::TextButton globalBtn, channelsBtn, undoBtn, redoBtn, fileBtn;
+    juce::TextButton globalBtn, channelsBtn, undoBtn, redoBtn, fileBtn, zeroBtn;
     juce::ComboBox curveBox, timeBox;
     juce::ToggleButton floorBtn, envOnBtn;
     juce::Slider minSlider, maxSlider, inSlider, outSlider;

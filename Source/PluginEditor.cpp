@@ -859,6 +859,14 @@ MultiEnvelopeEditor::MultiEnvelopeEditor (MultiEnvelopeProcessor& p)
     redoBtn.setButtonText (T ("R\xc3\xa9tablir"));
     fileBtn.setButtonText (T ("Fichier \xe2\x96\xbe"));
     undoBtn.onClick = [this] { proc.undo(); view.repaint(); };
+    zeroBtn.setButtonText (T ("Tout \xc3\xa0 0 dB"));
+    zeroBtn.setTooltip (T ("Remet la globale et toutes les enveloppes de canal \xc3\xa0 0 dB (annulable)"));
+    zeroBtn.onClick = [this]
+    {
+        proc.setEnvelopes (EnvSet {}, true);
+        view.updatePrediction();
+        view.repaint();
+    };
     redoBtn.onClick = [this] { proc.redo(); view.repaint(); };
     fileBtn.onClick = [this] { showFileMenu(); };
 
@@ -931,7 +939,7 @@ MultiEnvelopeEditor::MultiEnvelopeEditor (MultiEnvelopeProcessor& p)
                   juce::dontSendNotification);
 
     for (auto* c : std::initializer_list<juce::Component*> {
-             &globalBtn, &channelsBtn, &undoBtn, &redoBtn, &fileBtn, &curveLabel, &curveBox, &floorBtn, &envOnBtn,
+             &globalBtn, &channelsBtn, &zeroBtn, &undoBtn, &redoBtn, &fileBtn, &curveLabel, &curveBox, &floorBtn, &envOnBtn,
              &rangeLabel, &minSlider, &maxSlider, &timeLabel, &timeBox, &durLabel, &durEditor,
              &captureBtn, &clearCapBtn, &restartBtn, &clipResetBtn, &captureInfo, &help,
              &inLabel, &inSlider, &outLabel, &outSlider, &view, &meters })
@@ -1113,6 +1121,8 @@ void MultiEnvelopeEditor::resized()
     redoBtn.setBounds (row1.removeFromRight (74));
     row1.removeFromRight (4);
     undoBtn.setBounds (row1.removeFromRight (74));
+    row1.removeFromRight (6);
+    zeroBtn.setBounds (row1.removeFromRight (96));
     row1.removeFromRight (10);
     globalBtn.setBounds (row1.removeFromLeft (80));
     channelsBtn.setBounds (row1.removeFromLeft (130));

@@ -67,6 +67,7 @@ Deux vues :
 | Clic droit sur un point | Valeurs : +12 … −24 dB, silence, supprimer |
 | Clic droit dans le vide ou sur l'en-tête | Remise à 0 dB, copier / coller, copier vers tous les canaux, fondu d'entrée ou de sortie (10 %), inverser, tout remettre à 0 |
 | Cmd-Z / Cmd-Maj-Z | Annuler / rétablir (40 niveaux) |
+| Bouton **Tout à 0 dB** | Remet la globale et toutes les enveloppes de canal à 0 dB (annulable) |
 
 **Fichier ▾** enregistre et ouvre des jeux d'enveloppes (`.menv`, dans `~/Documents/Multi Envelope Presets`).
 Les enveloppes, la durée et l'aperçu de la forme d'onde sont enregistrés avec la session.

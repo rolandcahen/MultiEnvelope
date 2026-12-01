@@ -204,6 +204,7 @@ private:
     double lastHostSec = 0.0;
     bool hostTimeMoving = false;
     int lastBlockN = 0;
+    bool lastNonRealtime = false;
     std::vector<std::atomic<float>> wMin, wMax;
     std::atomic<int> capChannels { 0 }, capBins { 0 };
     std::atomic<juce::int64> capBinSize { 64 }, capTotal { 0 };
