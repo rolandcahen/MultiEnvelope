@@ -450,7 +450,9 @@ void EnvelopeView::paint (juce::Graphics& g)
     }
     else if (proc.getWaveView().bins <= 0)
     {
-        txt = T ("Pas encore de forme d'onde : cliquez sur Capturer puis lancez la pr\xc3\xa9\xc3\xa9" "coute / lecture de la s\xc3\xa9lection.");
+        txt = proc.getCaptureState() == CaptureState::armed
+                ? T ("Capture arm\xc3\xa9" "e : lancez la pr\xc3\xa9\xc3\xa9" "coute de la s\xc3\xa9lection pour obtenir sa dur\xc3\xa9" "e et sa forme d'onde.")
+                : T ("Pas encore de forme d'onde : cliquez sur Capturer puis lancez la pr\xc3\xa9\xc3\xa9" "coute / lecture de la s\xc3\xa9lection.");
     }
     g.drawText (txt, info, juce::Justification::centredLeft);
 }
@@ -458,6 +460,7 @@ void EnvelopeView::paint (juce::Graphics& g)
 //==============================================================================
 void EnvelopeView::commit()
 {
+    proc.cancelAutoArm();
     proc.setEnvelopes (working, false);
     if (onEdit) onEdit();
     repaint();
@@ -988,7 +991,8 @@ void MultiEnvelopeEditor::refreshCaptureUi()
     switch (st)
     {
         case CaptureState::idle:      captureBtn.setButtonText (T ("\xe2\x97\x8f Capturer la s\xc3\xa9lection")); break;
-        case CaptureState::armed:     captureBtn.setButtonText (T ("Arm\xc3\xa9 : lancez la lecture (annuler)")); break;
+        case CaptureState::armed:     captureBtn.setButtonText (proc.isAutoArmed() ? T ("Arm\xc3\xa9 (auto) : lancez la pr\xc3\xa9\xc3\xa9" "coute")
+                                                                                   : T ("Arm\xc3\xa9 : lancez la lecture (annuler)")); break;
         case CaptureState::recording: captureBtn.setButtonText (T ("\xe2\x96\xa0 Arr\xc3\xaater la capture")); break;
     }
     captureBtn.setColour (juce::TextButton::buttonColourId,
@@ -1012,9 +1016,24 @@ void MultiEnvelopeEditor::showFileMenu()
     juce::PopupMenu m;
     m.addItem (1, T ("Ouvrir des enveloppes\xe2\x80\xa6"));
     m.addItem (2, T ("Enregistrer les enveloppes\xe2\x80\xa6"));
+    m.addSeparator();
+    m.addItem (3, T ("Journal de diagnostic (h\xc3\xb4te, transport, position)"), true, proc.getDiagnostics());
+    m.addItem (4, T ("Montrer le journal dans le Finder"), proc.getDiagnosticFile().existsAsFile());
     juce::Component::SafePointer<MultiEnvelopeEditor> safe (this);
     m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&fileBtn),
-                     [safe] (int r) { if (safe != nullptr && r > 0) safe->chooseFile (r == 2); });
+                     [safe] (int r)
+                     {
+                         if (safe == nullptr || r == 0) return;
+                         auto& pr = safe->proc;
+                         if (r == 3)
+                         {
+                             pr.setDiagnostics (! pr.getDiagnostics());
+                             safe->captureInfo.setText (pr.getDiagnostics() ? T ("Journal activ\xc3\xa9 : ") + pr.getDiagnosticFile().getFileName()
+                                                                            : T ("Journal d\xc3\xa9sactiv\xc3\xa9"), juce::dontSendNotification);
+                         }
+                         else if (r == 4) pr.getDiagnosticFile().revealToUser();
+                         else             safe->chooseFile (r == 2);
+                     });
 }
 
 void MultiEnvelopeEditor::chooseFile (bool save)

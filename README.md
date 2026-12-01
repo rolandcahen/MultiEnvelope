@@ -30,17 +30,25 @@ cd ~/Developer/MultiEnvelope && cmake -B build -DCMAKE_BUILD_TYPE=Release && cma
 
 Un plug-in ne connaît pas la sélection de l'hôte. Multi Envelope cale donc l'enveloppe sur une **durée** : le temps 0 correspond au début du rendu, et la fin de l'enveloppe arrive après cette durée.
 
-1. **Capture** : cliquez sur **● Capturer la sélection**. Le bouton passe à *Armé*. Lancez ensuite la préécoute (AudioSuite *Preview*) ou la lecture de la sélection. Le plug-in enregistre un aperçu de la forme d'onde de chaque canal et mesure la durée exacte. La capture s'arrête toute seule au départ suivant, à l'arrêt du transport, ou quand vous cliquez sur **■ Arrêter**. Pendant la capture, le signal passe **sans enveloppe**.
+1. **Capture** : à l'ouverture, la capture est **déjà armée** (bouton *Armé (auto)*) ; il suffit de lancer la préécoute de la sélection. Le premier tracé d'enveloppe annule cet armement automatique, et une session qui contient déjà une capture ne réarme pas. Pour recapturer, cliquez sur **● Capturer la sélection**. Le bouton passe à *Armé*. Lancez ensuite la préécoute (AudioSuite *Preview*) ou la lecture de la sélection. Ensuite, le plug-in enregistre un aperçu de la forme d'onde de chaque canal et mesure la durée exacte. La capture s'arrête toute seule au départ suivant, à l'arrêt du transport, quand la préécoute repart au début (boucle), ou quand vous cliquez sur **■ Arrêter**. Pendant la capture, le signal passe **sans enveloppe**.
 2. **Dessin** : dessinez les enveloppes sur la forme d'onde.
 3. **Rendu** : lancez le rendu AudioSuite (*Render*). L'enveloppe démarre au début du rendu.
 
 Sans capture, vous pouvez saisir la **Durée** à la main (en secondes, ou au format `m:ss`).
 
 **Temps** :
-- *Depuis le début du rendu* (par défaut) : un compteur interne est remis à zéro à chaque nouveau départ. Un départ est détecté au lancement du traitement, à la remise à zéro par l'hôte, quand le transport démarre, ou après plus de 0,4 s sans audio. Le bouton **↺ Début** force un retour au début.
+- *Depuis le début du rendu* (par défaut) : un compteur interne est remis à zéro à chaque nouveau départ. Un départ est détecté au lancement du traitement, à la remise à zéro par l'hôte, quand le transport démarre, quand la position de l'hôte saute (préécoute en boucle), ou après plus de 0,4 s sans audio. Le bouton **↺ Début** force un retour au début.
 - *Timeline de l'hôte* : l'enveloppe suit la position de la session, à partir de l'endroit où la capture a commencé. C'est utile en insert, en temps réel.
 
 Dans Pro Tools, rendez la sélection d'un seul tenant (traitement *Entire selection* et fichier continu), pas clip par clip : sinon l'enveloppe repartirait au début de chaque clip.
+
+### Adobe Audition (éditeur de forme d'onde)
+
+Ouvrez Multi Envelope sur la sélection d'un fichier multicanal, lancez la préécoute de l'effet : la durée et la forme d'onde sont capturées. Arrêtez, dessinez, puis cliquez sur *Appliquer*.
+
+### Journal de diagnostic
+
+**Fichier ▾ › Journal de diagnostic** écrit dans `~/Documents/Multi Envelope Presets/Multi Envelope diagnostic.txt` ce que l'hôte transmet à chaque bloc : temps réel ou non, transport, position, boucle, tempo, et les départs détectés (`START reason=…`). C'est utile pour vérifier comment un hôte (Audition, Patchwork…) fait sa préécoute et son rendu. **Montrer le journal dans le Finder** ouvre le fichier.
 
 ## Édition des enveloppes
 

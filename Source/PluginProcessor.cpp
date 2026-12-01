@@ -1,5 +1,6 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
+#include <cstring>
 
 using namespace me;
 
@@ -48,6 +49,12 @@ MultiEnvelopeProcessor::MultiEnvelopeProcessor()
     copyEnvSet (audioEnv, uiEnv);
 }
 
+MultiEnvelopeProcessor::~MultiEnvelopeProcessor()
+{
+    diagTimer.stopTimer();
+    flushDiagnostics();
+}
+
 juce::AudioProcessorValueTreeState::ParameterLayout MultiEnvelopeProcessor::createLayout()
 {
     using namespace juce;
@@ -89,11 +96,15 @@ void MultiEnvelopeProcessor::prepareToPlay (double sampleRate, int)
     inSmooth.setCurrentAndTargetValue (inGainLinear());
     outSmooth.setCurrentAndTargetValue (outGainLinear());
     restartRequested = true;
+    hostTimeMoving = false;
+    diag (dPrepare, "prepare");
 }
 
 void MultiEnvelopeProcessor::reset()
 {
     restartRequested = true;
+    hostTimeMoving = false;
+    diag (dReset, "reset");
 }
 
 void MultiEnvelopeProcessor::onStart()
@@ -186,7 +197,9 @@ void MultiEnvelopeProcessor::finishCapture()
         durationSec = (double) total / capSampleRate.load();
 
     captureState = (int) CaptureState::idle;
+    autoArmed = false;
     ++uiStamp;
+    diag (dCaptureEnd, "capture");
 }
 
 void MultiEnvelopeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
@@ -205,8 +218,11 @@ void MultiEnvelopeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
     // --- Détection d'un nouveau départ (rendu, lecture) -----------------------
     const double now  = juce::Time::getMillisecondCounterHiRes();
     const double prev = lastCallMs.exchange (now);
-    bool start = restartRequested.exchange (false) || (now - prev > gapMs);
+    const char* reason = nullptr;
+    if (restartRequested.exchange (false)) reason = "restart";
+    else if (now - prev > gapMs)           reason = "gap";
 
+    DiagEvent de;
     bool hostKnown = false, hostPlaying = false, hostHasTime = false;
     double hostSec = 0.0;
     if (auto* ph = getPlayHead())
@@ -217,23 +233,60 @@ void MultiEnvelopeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
             hostPlaying = pos->getIsPlaying();
             if (auto ts = pos->getTimeInSeconds())        { hostSec = *ts; hostHasTime = true; }
             else if (auto tsmp = pos->getTimeInSamples()) { hostSec = (double) *tsmp / sr; hostHasTime = true; }
+            de.looping = pos->getIsLooping();
+            if (auto lp = pos->getLoopPoints()) { de.hasLoop = true; de.loopStart = lp->ppqStart; de.loopEnd = lp->ppqEnd; }
+            if (auto b = pos->getBpm()) de.bpm = *b;
         }
     }
     if (hostKnown)
     {
-        if (hostPlaying && ! wasPlaying)
-            start = true;
+        if (hostPlaying && ! wasPlaying && reason == nullptr)
+            reason = "play";
         if (! hostPlaying && wasPlaying && getCaptureState() == CaptureState::recording)
             finishCapture();
         wasPlaying = hostPlaying;
     }
 
+    // Saut de la position de l'hôte (préécoute en boucle, clic ailleurs) : nouveau départ.
+    // On ne s'y fie que si la position avançait normalement au bloc précédent.
+    if (hostHasTime)
+    {
+        const double expected = lastHostSec + (double) lastBlockN / sr;
+        if (hostTimeMoving && reason == nullptr && std::abs (hostSec - expected) > juce::jmax (0.02, 2.0 * n / sr))
+            reason = hostSec < lastHostSec ? "loop" : "jump";
+        const double delta = hostSec - lastHostSec;
+        hostTimeMoving = delta > 0.0 && delta < 1.0;
+        lastHostSec = hostSec;
+    }
+    else
+    {
+        hostTimeMoving = false;
+    }
+    lastBlockN = n;
+
+    const bool start = reason != nullptr;
     if (start)
     {
         const bool wasArmed = getCaptureState() == CaptureState::armed;
         onStart();
         if (wasArmed)
             capHostStart = hostHasTime ? hostSec : 0.0;
+        diag (dStart, reason);
+    }
+
+    if (diagOn.load (std::memory_order_relaxed))
+    {
+        de.wallMs = now;
+        de.kind = dBlock;
+        de.n = n;
+        de.nonRealtime = isNonRealtime();
+        de.hostKnown = hostKnown;
+        de.playing = hostPlaying;
+        de.hasTime = hostHasTime;
+        de.hostSec = hostSec;
+        de.position = position;
+        de.capture = captureState.load();
+        diag (de);
     }
 
     // --- Mise à jour des enveloppes (sans blocage) -----------------------------
@@ -391,7 +444,17 @@ bool MultiEnvelopeProcessor::redo()
 //==============================================================================
 void MultiEnvelopeProcessor::armCapture()
 {
+    autoArmed = false;
     captureState = (int) CaptureState::armed;
+}
+
+void MultiEnvelopeProcessor::cancelAutoArm()
+{
+    if (autoArmed.exchange (false))
+    {
+        int expected = (int) CaptureState::armed;
+        captureState.compare_exchange_strong (expected, (int) CaptureState::idle);
+    }
 }
 
 void MultiEnvelopeProcessor::stopCapture()
@@ -399,6 +462,7 @@ void MultiEnvelopeProcessor::stopCapture()
     const auto st = getCaptureState();
     if (st == CaptureState::armed)
     {
+        autoArmed = false;
         captureState = (int) CaptureState::idle;
     }
     else if (st == CaptureState::recording)
@@ -539,6 +603,7 @@ void MultiEnvelopeProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
     juce::ValueTree root ("MULTIENVELOPE");
     root.setProperty ("version", 1, nullptr);
+    root.setProperty ("diagnostics", diagOn.load(), nullptr);
     root.appendChild (apvts.copyState(), nullptr);
     root.appendChild (envToTree(), nullptr);
     root.appendChild (captureToTree(), nullptr);
@@ -563,6 +628,9 @@ void MultiEnvelopeProcessor::setStateInformation (const void* data, int sizeInBy
 
     envFromTree (root.getChildWithName ("ENVELOPES"));
     captureFromTree (root.getChildWithName ("CAPTURE"));
+    if (getWaveView().bins > 0)
+        cancelAutoArm();            // une capture existe déjà : pas besoin d'en refaire une
+    setDiagnostics ((bool) root.getProperty ("diagnostics", false));
     undoStack.clear();
     redoStack.clear();
     ++uiStamp;
@@ -587,6 +655,98 @@ bool MultiEnvelopeProcessor::loadEnvelopeFile (const juce::File& f)
     envFromTree (t);
     ++uiStamp;
     return true;
+}
+
+//==============================================================================
+void MultiEnvelopeProcessor::diag (DiagEvent e) noexcept
+{
+    if (! diagOn.load (std::memory_order_relaxed))
+        return;
+    const auto w = diagWrite.load (std::memory_order_relaxed);
+    if (w - diagRead >= (juce::uint32) diagSize)    // plein : on perd l'événement
+        return;
+    diagRing[(size_t) (w % (juce::uint32) diagSize)] = e;
+    diagWrite.store (w + 1, std::memory_order_release);
+}
+
+void MultiEnvelopeProcessor::diag (int kind, const char* reason) noexcept
+{
+    DiagEvent e;
+    e.wallMs = juce::Time::getMillisecondCounterHiRes();
+    e.kind = kind;
+    e.position = position;
+    e.capture = captureState.load();
+    e.t = playPos.load();
+    std::strncpy (e.reason, reason, sizeof (e.reason) - 1);
+    diag (e);
+}
+
+juce::File MultiEnvelopeProcessor::getDiagnosticFile() const
+{
+    return juce::File::getSpecialLocation (juce::File::userDocumentsDirectory)
+               .getChildFile ("Multi Envelope Presets").getChildFile ("Multi Envelope diagnostic.txt");
+}
+
+void MultiEnvelopeProcessor::setDiagnostics (bool on)
+{
+    if (on == diagOn.load())
+        return;
+    if (on)
+    {
+        diagRead = diagWrite.load();
+        auto f = getDiagnosticFile();
+        f.getParentDirectory().createDirectory();
+        juce::String head;
+        head << "\n===== " << juce::Time::getCurrentTime().toString (true, true, true, true)
+             << " | hote : " << juce::PluginHostType().getHostDescription()
+             << " | " << getWrapperTypeDescription (wrapperType)
+             << " | canaux : " << getTotalNumInputChannels()
+             << " | sr : " << sr << " | duree : " << durationSec.load() << " s\n"
+             << "kind      wall(ms)    n     nonRT host play time(s)      loop  loop ppq        bpm     pos(samples) capture\n";
+        f.appendText (head);
+        diagOn = true;
+        diagTimer.startTimer (250);
+    }
+    else
+    {
+        flushDiagnostics();
+        diagOn = false;
+        diagTimer.stopTimer();
+    }
+}
+
+void MultiEnvelopeProcessor::flushDiagnostics()
+{
+    const auto w = diagWrite.load (std::memory_order_acquire);
+    if (w == diagRead)
+        return;
+
+    static const char* kinds[] = { "block", "PREPARE", "RESET", "START", "CAPT-END" };
+    static const char* caps[]  = { "idle", "armed", "rec" };
+    juce::String out;
+    for (; diagRead != w; ++diagRead)
+    {
+        const auto& e = diagRing[(size_t) (diagRead % (juce::uint32) diagSize)];
+        out << juce::String (kinds[juce::jlimit (0, 4, e.kind)]).paddedRight (' ', 9)
+            << juce::String (e.wallMs, 1).paddedLeft (' ', 11) << " ";
+        if (e.kind == dBlock)
+        {
+            out << juce::String (e.n).paddedLeft (' ', 5) << " "
+                << (e.nonRealtime ? "  yes" : "   no") << " "
+                << (e.hostKnown ? " yes" : "  no") << " "
+                << (e.playing ? " yes" : "  no") << " "
+                << (e.hasTime ? juce::String (e.hostSec, 6) : juce::String ("-")).paddedLeft (' ', 13) << " "
+                << (e.looping ? "  yes" : "   no") << " "
+                << (e.hasLoop ? juce::String (e.loopStart, 3) + "-" + juce::String (e.loopEnd, 3) : juce::String ("-")).paddedLeft (' ', 15) << " "
+                << juce::String (e.bpm, 1).paddedLeft (' ', 7) << " ";
+        }
+        else
+        {
+            out << "reason=" << e.reason << "  t=" << juce::String (e.t, 4) << " ";
+        }
+        out << juce::String (e.position).paddedLeft (' ', 14) << " " << caps[juce::jlimit (0, 2, e.capture)] << "\n";
+    }
+    getDiagnosticFile().appendText (out);
 }
 
 //==============================================================================

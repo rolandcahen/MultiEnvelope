@@ -29,7 +29,7 @@ class MultiEnvelopeProcessor : public juce::AudioProcessor
 {
 public:
     MultiEnvelopeProcessor();
-    ~MultiEnvelopeProcessor() override = default;
+    ~MultiEnvelopeProcessor() override;
 
     //==========================================================================
     void prepareToPlay (double sampleRate, int samplesPerBlock) override;
@@ -84,6 +84,8 @@ public:
 
     // Capture de la sélection (forme d'onde + durée)
     void armCapture();
+    void cancelAutoArm();        // le premier tracé d'enveloppe annule l'armement automatique
+    bool isAutoArmed() const noexcept { return autoArmed.load() && getCaptureState() == me::CaptureState::armed; }
     void stopCapture();          // termine l'enregistrement en cours (ou désarme)
     void clearCapture();
     me::CaptureState getCaptureState() const noexcept { return (me::CaptureState) captureState.load(); }
@@ -116,7 +118,39 @@ public:
 
     juce::String getChannelName (int ch) const;
 
+    // Journal de diagnostic : ce que l'hôte transmet (position, transport, boucle…)
+    void setDiagnostics (bool on);
+    bool getDiagnostics() const noexcept { return diagOn.load(); }
+    juce::File getDiagnosticFile() const;
+    void flushDiagnostics();     // thread message
+
 private:
+    enum DiagKind { dBlock = 0, dPrepare, dReset, dStart, dCaptureEnd };
+    struct DiagEvent
+    {
+        double wallMs = 0, hostSec = 0, bpm = 0, loopStart = 0, loopEnd = 0, t = 0;
+        juce::int64 position = 0;
+        int kind = 0, n = 0, capture = 0;
+        bool nonRealtime = false, hostKnown = false, playing = false, hasTime = false, looping = false, hasLoop = false;
+        char reason[12] {};
+    };
+    void diag (DiagEvent e) noexcept;
+    void diag (int kind, const char* reason) noexcept;
+
+    struct DiagTimer : juce::Timer
+    {
+        MultiEnvelopeProcessor& owner;
+        explicit DiagTimer (MultiEnvelopeProcessor& o) : owner (o) {}
+        void timerCallback() override { owner.flushDiagnostics(); }
+    } diagTimer { *this };
+
+    static constexpr int diagSize = 16384;
+    std::vector<DiagEvent> diagRing { (size_t) diagSize };
+    std::atomic<juce::uint32> diagWrite { 0 };
+    juce::uint32 diagRead = 0;
+    std::atomic<bool> diagOn { false };
+    juce::int64 diagBlockCount = 0;
+
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
 
     void onStart();             // début d'un rendu / d'une lecture (compteur remis à zéro)
@@ -160,7 +194,11 @@ private:
     std::atomic<float> playPos { -1.0f };
 
     // Capture
-    std::atomic<int> captureState { 0 };
+    std::atomic<int> captureState { 1 };    // armée par défaut : la première écoute donne la durée
+    std::atomic<bool> autoArmed { true };
+    double lastHostSec = 0.0;
+    bool hostTimeMoving = false;
+    int lastBlockN = 0;
     std::vector<std::atomic<float>> wMin, wMax;
     std::atomic<int> capChannels { 0 }, capBins { 0 };
     std::atomic<juce::int64> capBinSize { 64 }, capTotal { 0 };

@@ -56,8 +56,67 @@ int main()
         check (d.n == 4 && near (d.pts[2].t, 0.75f) && near (d.pts[2].db, 6.0f), "BPF texte aller-retour");
     }
 
+    // --- Armement automatique ----------------------------------------------
+    {
+        MultiEnvelopeProcessor a;
+        check (a.getCaptureState() == CaptureState::armed && a.isAutoArmed(), "capture armee a l'ouverture");
+        a.cancelAutoArm();
+        check (a.getCaptureState() == CaptureState::idle, "premier trace d'enveloppe : armement automatique annule");
+        a.armCapture();
+        a.cancelAutoArm();
+        check (a.getCaptureState() == CaptureState::armed, "armement manuel conserve");
+    }
+
+    // --- Préécoute en boucle (position de l'hôte qui revient au début) -------
+    {
+        struct FakeHead : juce::AudioPlayHead
+        {
+            double sec = 10.0; bool playing = true;
+            juce::Optional<PositionInfo> getPosition() const override
+            {
+                PositionInfo i; i.setIsPlaying (playing); i.setTimeInSeconds (sec); return i;
+            }
+        } head;
+        MultiEnvelopeProcessor a;
+        juce::AudioProcessor::BusesLayout l8;
+        l8.inputBuses.add (juce::AudioChannelSet::discreteChannels (8));
+        l8.outputBuses.add (juce::AudioChannelSet::discreteChannels (8));
+        a.setBusesLayout (l8);
+        a.setPlayHead (&head);
+        a.prepareToPlay (48000.0, 480);
+        juce::AudioBuffer<float> b (8, 480); juce::MidiBuffer m;
+        for (int k = 0; k < 150; ++k) { b.clear(); a.processBlock (b, m); head.sec += 0.01; }   // 1,5 s
+        check (a.getCaptureState() == CaptureState::recording, "capture en cours pendant la preecoute");
+        head.sec = 10.0;                                                                        // retour en boucle
+        b.clear(); a.processBlock (b, m);
+        check (a.getCaptureState() == CaptureState::idle && std::abs (a.getDurationSeconds() - 1.5) < 1e-6,
+               "retour en boucle : capture terminee, duree 1,5 s");
+        head.sec += 0.01;
+        for (int k = 0; k < 10; ++k) { b.clear(); a.processBlock (b, m); head.sec += 0.01; }
+        check (a.getPlayPosition() < 0.1f, "retour en boucle : enveloppe reprise au debut");
+        a.setPlayHead (nullptr);
+    }
+
+    // --- Journal de diagnostic ---------------------------------------------
+    {
+        MultiEnvelopeProcessor a;
+        const auto f = a.getDiagnosticFile();
+        const bool existed = f.existsAsFile();
+        const auto before = existed ? f.getSize() : 0;
+        a.setDiagnostics (true);
+        a.prepareToPlay (48000.0, 256);
+        juce::AudioBuffer<float> b (2, 256); juce::MidiBuffer m;
+        for (int k = 0; k < 5; ++k) { b.clear(); a.processBlock (b, m); }
+        a.setDiagnostics (false);
+        const auto txt = f.loadFileAsString().substring ((int) before);
+        check (txt.contains ("START") && txt.contains ("reason=restart") && txt.contains ("block"), "journal de diagnostic ecrit");
+        std::printf ("%s", txt.getLastCharacters (600).toRawUTF8());
+        if (! existed) f.deleteFile();
+    }
+
     // --- Traitement 8 canaux ------------------------------------------------
     MultiEnvelopeProcessor p;
+    p.cancelAutoArm();
     juce::AudioProcessor::BusesLayout l;
     l.inputBuses.add (juce::AudioChannelSet::discreteChannels (8));
     l.outputBuses.add (juce::AudioChannelSet::discreteChannels (8));
@@ -183,8 +242,10 @@ int main()
     p.getStateInformation (mb);
     MultiEnvelopeProcessor q;
     q.setBusesLayout (l);
+    check (q.isAutoArmed(), "nouvelle instance armee avant restauration");
     q.setStateInformation (mb.getData(), (int) mb.getSize());
     const auto wq = q.getWaveView();
+    check (q.getCaptureState() == CaptureState::idle, "capture restauree : pas de nouvel armement");
     check (q.getEnvelopes().global().n == 4 && near (q.getEnvelopes().channel (0).pts[1].db, 12.0f), "enveloppes sauvees / restaurees");
     check (std::abs (q.getDurationSeconds() - 2.5) < 1e-3 && near (q.rangeMin(), -48.0f), "duree et plage restaurees");
     check (wq.bins == w.bins && wq.channels == 8 && near (q.binMax (7, w.bins / 2), p.binMax (7, w.bins / 2), 0.001f), "forme d'onde restauree");
