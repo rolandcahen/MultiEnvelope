@@ -11,6 +11,18 @@ Construit sur le même modèle que Cross Matrix (JUCE 8, CMake). Pensé pour un 
 - **Voyant de clip par canal** (sortie > 0 dBFS) avec la crête maintenue, plus la **crête prévue** calculée à partir de la forme d'onde capturée, avant même le rendu.
 - **Forme d'onde de la sélection sous l'enveloppe** : en pâle le signal d'origine, en bleu le signal traité, en rouge les zones qui écrêteront.
 
+## Téléchargement
+
+Les plug-ins compilés pour macOS (VST3 et AU, binaire universel Apple Silicon + Intel, macOS 11 ou plus récent) sont dans les **[Releases](https://github.com/rolandcahen/MultiEnvelope/releases/latest)** du dépôt : téléchargez `MultiEnvelope-<version>-macOS.zip`, puis copiez `Multi Envelope.vst3` dans `~/Library/Audio/Plug-Ins/VST3/` et `Multi Envelope.component` dans `~/Library/Audio/Plug-Ins/Components/`.
+
+Les plug-ins ne sont pas notarisés. Si macOS les bloque après téléchargement :
+
+```bash
+xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/"Multi Envelope.vst3" ~/Library/Audio/Plug-Ins/Components/"Multi Envelope.component"
+```
+
+Sur le Mac où ils sont compilés, les builds se trouvent dans `build/MultiEnvelope_artefacts/Release/VST3` et `build/MultiEnvelope_artefacts/Release/AU` (dossier exclu de git), et sont copiés automatiquement dans `~/Library/Audio/Plug-Ins`.
+
 ## Installation
 
 Déjà compilé et installé :
