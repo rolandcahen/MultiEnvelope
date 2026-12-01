@@ -264,6 +264,14 @@ void MultiEnvelopeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
 
     // Saut de la position de l'hôte (préécoute en boucle, clic ailleurs) : nouveau départ.
     // On ne s'y fie que si la position avançait normalement au bloc précédent.
+    // Position de l'hôte : si elle n'a pas bougé depuis le bloc précédent (Audition la met à jour
+    // un bloc sur deux), on l'extrapole à partir du bloc précédent.
+    if (hostHasTime)
+    {
+        hostEst = (hostSec == prevRawHost) ? hostEst + (double) lastBlockN / sr : hostSec;
+        prevRawHost = hostSec;
+    }
+
     if (hostHasTime)
     {
         const double expected = lastHostSec + (double) lastBlockN / sr;
@@ -342,8 +350,11 @@ void MultiEnvelopeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
 
     // --- Enveloppes -------------------------------------------------------------------
     const double dur = juce::jmax (0.001, durationSec.load());
-    const bool useHost = pTimeBase->load() > 0.5f && hostHasTime;
-    const double t0 = useHost ? (hostSec - capHostStart.load()) / dur
+    // Mode Timeline : seulement quand le transport de l'hôte joue. Pendant un rendu destructif
+    // (Audition « Appliquer »), l'hôte annonce l'arrêt et une position figée : on prend alors
+    // le compteur interne, remis à zéro au début du rendu.
+    const bool useHost = pTimeBase->load() > 0.5f && hostHasTime && hostKnown && hostPlaying;
+    const double t0 = useHost ? (hostEst - capHostStart.load()) / dur
                               : (double) position / (dur * sr);
     const double dt = 1.0 / (dur * sr);
     playPos = (float) t0;

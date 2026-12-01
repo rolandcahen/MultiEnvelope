@@ -97,6 +97,63 @@ int main()
         a.setPlayHead (nullptr);
     }
 
+    // --- Scénario Audition (d'après le journal) : mode Timeline, préécoute qui joue
+    //     (position mise à jour un bloc sur deux), puis « Appliquer » transport arrêté, position figée
+    {
+        struct AudHead : juce::AudioPlayHead
+        {
+            double sec = 2.629979; bool playing = true;
+            juce::Optional<PositionInfo> getPosition() const override
+            {
+                PositionInfo i; i.setIsPlaying (playing); i.setTimeInSeconds (sec); i.setBpm (120.0); return i;
+            }
+        } head;
+        MultiEnvelopeProcessor a;
+        juce::AudioProcessor::BusesLayout l8;
+        l8.inputBuses.add (juce::AudioChannelSet::discreteChannels (8));
+        l8.outputBuses.add (juce::AudioChannelSet::discreteChannels (8));
+        a.setBusesLayout (l8);
+        setParam (a, ParamID::timeBase, 1.0f);
+        a.setPlayHead (&head);
+        a.prepareToPlay (48000.0, 1024);
+        a.reset();
+        juce::AudioBuffer<float> b (8, 1024); juce::MidiBuffer m;
+        auto fill = [&] { for (int c = 0; c < 8; ++c) for (int s2 = 0; s2 < 1024; ++s2) b.setSample (c, s2, 0.5f); };
+        // Préécoute : 2,742 s, position avançant de 2048 échantillons tous les 2 blocs
+        const int blocks = (int) (2.742 * 48000.0 / 1024.0);
+        float tPrev = -1.0f; bool monotone = true;
+        for (int k = 0; k < blocks; ++k)
+        {
+            fill(); a.processBlock (b, m);
+            if (k > 2 && a.getPlayPosition() <= tPrev) monotone = false;
+            tPrev = a.getPlayPosition();
+            if (k % 2 == 1) head.sec += 2048.0 / 48000.0;
+        }
+        check (monotone, "Timeline : position extrapolee quand l'hote ne la met a jour qu'un bloc sur deux");
+        head.playing = false; head.sec = 5.360646;          // arrêt de la préécoute
+        fill(); a.processBlock (b, m);
+        check (a.getCaptureState() == CaptureState::idle, "Audition : capture terminee a l'arret");
+        // Dessin : 0 dB -> -24 dB -> 0 dB
+        EnvSet e; e.global().insert (0.5f, -24.0f);
+        a.setEnvelopes (e, true);
+        // Appliquer : PREPARE + RESET, transport arrêté, position figée à 5,36 s
+        a.prepareToPlay (48000.0, 1024); a.reset();
+        const double dur = a.getDurationSeconds();
+        const int total = (int) (dur * 48000.0);
+        float atMid = 0.0f, atStart = 0.0f;
+        for (int done = 0; done < total; done += 1024)
+        {
+            fill(); a.processBlock (b, m);
+            if (done == 0) atStart = b.getSample (0, 0);
+            const int mid = total / 2;
+            if (mid >= done && mid < done + 1024) atMid = b.getSample (0, mid - done);
+        }
+        std::printf ("   Appliquer : debut %.4f, milieu %.4f (attendu %.4f)\n", atStart, atMid, 0.5f * db (-24.0f));
+        check (near (atStart, 0.5f, 1e-3f) && near (atMid, 0.5f * db (-24.0f), 2e-3f),
+               "Audition Appliquer (Timeline, transport arrete) : enveloppe appliquee depuis le debut");
+        a.setPlayHead (nullptr);
+    }
+
     // --- Journal de diagnostic ---------------------------------------------
     {
         MultiEnvelopeProcessor a;

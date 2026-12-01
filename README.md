@@ -38,7 +38,7 @@ Sans capture, vous pouvez saisir la **Durée** à la main (en secondes, ou au fo
 
 **Temps** :
 - *Depuis le début du rendu* (par défaut) : un compteur interne est remis à zéro à chaque nouveau départ. Un départ est détecté au lancement du traitement, à la remise à zéro par l'hôte, quand le transport démarre, quand la position de l'hôte saute (préécoute en boucle), ou après plus de 0,4 s sans audio. Le bouton **↺ Début** force un retour au début.
-- *Timeline de l'hôte* : l'enveloppe suit la position de la session, à partir de l'endroit où la capture a commencé. C'est utile en insert, en temps réel.
+- *Timeline de l'hôte* : pendant que le transport joue, l'enveloppe suit la position de la session, à partir de l'endroit où la capture a commencé (utile en insert, en temps réel). Quand le transport est arrêté — c'est le cas pendant *Appliquer* dans Audition, qui annonce alors une position figée —, le plug-in revient au compteur interne. Une position que l'hôte ne met pas à jour à chaque bloc est extrapolée.
 
 Dans Pro Tools, rendez la sélection d'un seul tenant (traitement *Entire selection* et fichier continu), pas clip par clip : sinon l'enveloppe repartirait au début de chaque clip.
 

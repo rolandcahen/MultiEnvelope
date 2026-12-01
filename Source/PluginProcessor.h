@@ -205,6 +205,8 @@ private:
     bool hostTimeMoving = false;
     int lastBlockN = 0;
     bool lastNonRealtime = false;
+    double hostEst = 0.0;          // position hôte extrapolée (certains hôtes ne la mettent pas à jour à chaque bloc)
+    double prevRawHost = -1.0e9;
     std::vector<std::atomic<float>> wMin, wMax;
     std::atomic<int> capChannels { 0 }, capBins { 0 };
     std::atomic<juce::int64> capBinSize { 64 }, capTotal { 0 };
